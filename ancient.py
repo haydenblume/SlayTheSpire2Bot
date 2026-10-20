@@ -38,105 +38,107 @@ neowRelics = [
 
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 
-def identify_ancientNeow(image):
-    x1, y1 = 450, 740
-    x2, y2 = 1480, 1080
+RELIC_SLOTS = [
+    {"region": (450, 750, 1440, 840), "click_x": 960, "click_y": 780},
+    {"region": (450, 850, 1440, 940), "click_x": 960, "click_y": 890},
+    {"region": (450, 950, 1440, 1040), "click_x": 960, "click_y": 990},
+]
+
+def clean_text(s):
+    s = s.lower()
+    for ch in "'’`":
+        s = s.replace(ch, "")
+    return " ".join(s.split())
+
+def read_slot(image, slot):
+    x1, y1, x2, y2 = slot["region"]
     region = image[y1:y2, x1:x2]
 
-    # Preprocess to improve OCR accuracy
     gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY)
     scaled = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     _, thresh = cv2.threshold(scaled, 150, 255, cv2.THRESH_BINARY)
 
     pil_img = Image.fromarray(thresh)
-    data = pytesseract.image_to_data(pil_img, output_type=pytesseract.Output.DICT)
+    text = clean_text(pytesseract.image_to_string(pil_img))
+    print(f"Slot {slot['region']} -> {text!r}")
 
-    words = data['text']
-    lefts = data['left']
-    tops = data['top']
-
-    found = []
     for relic in neowRelics:
-        name = relic["name"]
-        readable = name.replace("_", " ").replace("'", "").lower()
-        readable_words = readable.split()
+        readable = clean_text(relic["name"].replace("_", " "))
+        if readable in text:
+            return {
+                "name": relic["name"],
+                "extra_step": relic["extra_step"],
+                "click_x": slot["click_x"],
+                "click_y": slot["click_y"],
+            }
+    return None
 
-        for i in range(len(words) - len(readable_words) + 1):
-            chunk = [words[i+j].lower().strip() for j in range(len(readable_words))]
-            if chunk == readable_words:
-                rx = lefts[i] + x1
-                ry = tops[i] + y1
-                found.append({
-                    "name": name,
-                    "x": rx,
-                    "y": ry,
-                    "extra_step": relic["extra_step"]
-                })
-                break
-
+def identify_ancientNeow(image):
+    found = []
+    for slot in RELIC_SLOTS:
+        result = read_slot(image, slot)
+        if result:
+            found.append(result)
     print("Found:", found)
     return found
 
+#def identify_ancientAct2(image):
+
+#def identify_ancientAct3(image):
+
+def do_extra_step(name):
+    if name == "new_leaf":
+        pyautogui.click(370, 300)
+        time.sleep(.1)
+        pyautogui.click(1830, 760)
+        time.sleep(1)
+    elif name == "precise_scissors":
+        pyautogui.click(370, 300)
+        time.sleep(.1)
+        pyautogui.click(1830, 760)
+        time.sleep(1)
+    elif name == "precarious_shears":
+        pyautogui.click(370, 700)
+        time.sleep(.1)
+        pyautogui.click(370, 300)
+        time.sleep(.1)
+        pyautogui.click(1830, 760)
+        time.sleep(1)
+    elif name == "pomander":
+        pyautogui.click(370, 1000)
+        time.sleep(.1)
+        pyautogui.click(1830, 760)
+        time.sleep(1)
+    elif name == "lost_coffer":
+        pyautogui.click(960, 400)
+        time.sleep(.1)
+        pyautogui.click(960, 400)
+    elif name in ("hefty_tablet", "kaleidoscope", "lead_paperweight", "scroll_boxes", "neow's_bones"):
+        return False  # TODO
+    return True
+
 def pickNeow(image):
     foundRelics = identify_ancientNeow(image)
+
     for relic in neowRelics:
         for found in foundRelics:
             if found["name"] == relic["name"]:
-                pyautogui.click(found["x"], found["y"])
+                pyautogui.click(found["click_x"], found["click_y"])
                 time.sleep(.1)
+
                 if found["extra_step"]:
-                    print(f"{found['name']} has an extra step - handle separately")
-                    if found['name'] == "new_leaf":
-                        pyautogui.click(370,300)
-                        time.sleep(.1)
-                        pyautogui.click(1830,760)
-                        time.sleep(1)
-                    if found['name'] == "hefty_tablet":
-                        return found #TODO
-                    if found['name'] == "kaleidoscope":
-                        return found  # TODO
-                    if found['name'] == "precise_scissors":
-                        pyautogui.click(370,300)
-                        time.sleep(.1)
-                        pyautogui.click(1830,760)
-                        time.sleep(1)
-                    if found['name'] == "precarious_shears":
-                        pyautogui.click(370,700)
-                        time.sleep(.1)
-                        pyautogui.click(370, 300)
-                        time.sleep(.1)
-                        pyautogui.click(1830, 760)
-                        time.sleep(1)
-                    if found['name'] == "lead_paperweight":
-                        return found  # TODO
-                    if found['name'] == "pomander":
-                        pyautogui.click(370, 1000)
-                        time.sleep(.1)
-                        pyautogui.click(1830, 760)
-                        time.sleep(1)
-                    if found['name'] == "scroll_boxes":
-                        return found  # TODO
-                    if found['name'] == "neow's_talisman":
-                        return found  # TODO
-                    if found['name'] == "lost_coffer":
-                        pyautogui.click(960, 400)
-                        time.sleep(.1)
-                        pyautogui.click(960, 400)
+                    print(f"{found['name']} has an extra step")
+                    result = do_extra_step(found["name"])
+                    if not result:
+                        return found  # TODO - skip continue click
+
                 time.sleep(1)
                 pyautogui.click(920, 980)
                 pyautogui.click(920, 980)
                 pyautogui.scroll(15)
                 return found
+
     return None
-
-#def identify_ancientAct2(image):
-
-
-#def identify_ancientAct3(image):
-
-
-
-
 
 #Stike is at 370 300
 #Confirm is at 1830 760
