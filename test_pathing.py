@@ -7,10 +7,11 @@ import pathing
 from readScreen import get_screen
 
 
-def run_visual_test(screenshots):
+def run_visual_test(screenshots, drag_distance):
     print("\nProcessing images...")
 
-    final_map, graph, nodes = pathing.process_screenshots(screenshots)
+    # Pass the drag_distance to pathing
+    final_map, graph, nodes = pathing.process_screenshots(screenshots, drag_distance)
 
     if final_map is None:
         print("Error: Could not process images. Stitching failed.")
@@ -30,16 +31,10 @@ def run_visual_test(screenshots):
     print(f"Total Nodes: {len(nodes)}")
     print(f"Total Edges: {graph.number_of_edges()}")
 
-    for node_id, data in graph.nodes(data=True):
-        x, y = data['pos']
-        outgoing = list(graph.successors(node_id))
-        print(f"Node {node_id:02d} at ({x:4d}, {y:4d}) connects up to -> {outgoing}")
 
-
-def capture_map_screenshots(num_shots=3, drag_distance=360):
+def capture_map_screenshots(num_shots=6, drag_distance=360):
     """
     Automates taking screenshots while dragging to scroll up the map.
-    drag_distance: how many pixels to drag down each time (higher = scrolls map more)
     """
     screenshots = []
 
@@ -56,7 +51,8 @@ def capture_map_screenshots(num_shots=3, drag_distance=360):
         if i < num_shots - 1:
             print(f"Dragging to scroll up (drag_distance={drag_distance})...")
             start_y = 180
-            end_y = min(start_y + drag_distance, 1050)  # clamp so we don't go off screen
+            end_y = min(start_y + drag_distance, 1050)
+
             pyautogui.mouseDown(960, start_y)
             time.sleep(0.1)
             pyautogui.moveTo(960, end_y, duration=0.3)
@@ -70,20 +66,11 @@ if __name__ == "__main__":
     # --- SETTINGS ---
     NUM_SCREENSHOTS = 6
 
-    # How far to drag down between shots (pixels).
-    # More = scrolls the map further up between screenshots.
-    # Try 360 to start, increase if there are gaps, decrease if nodes get cut off.
     DRAG_DISTANCE = 360
 
     screenshots = capture_map_screenshots(NUM_SCREENSHOTS, DRAG_DISTANCE)
 
-    # screenshots = [
-    #     cv2.imread("shot1.png"),
-    #     cv2.imread("shot2.png"),
-    #     cv2.imread("shot3.png")
-    # ]
-
     if screenshots and all(img is not None for img in screenshots):
-        run_visual_test(screenshots)
+        run_visual_test(screenshots, DRAG_DISTANCE)
     else:
         print("Error: Failed to load screenshots.")
