@@ -93,6 +93,7 @@ def find_nodes(map_img):
 
 def has_edge(map_img, pt1, pt2):
     mask = np.zeros(map_img.shape[:2], dtype=np.uint8)
+    # 1-pixel width. This is crucial to prevent picking up adjacent parchment noise.
     cv2.line(mask, pt1, pt2, 255, 1)
 
     line_pixels = map_img[mask == 255]
@@ -100,12 +101,13 @@ def has_edge(map_img, pt1, pt2):
 
     gray_pixels = cv2.cvtColor(line_pixels.reshape(-1, 1, 3), cv2.COLOR_BGR2GRAY).flatten()
 
-    # Dashed lines are dark (< 120)
+    # Count the dark dashes. Parchment is light, dashes are dark.
     dark_pixel_count = np.sum(gray_pixels < 120)
     dark_ratio = dark_pixel_count / len(gray_pixels)
 
-    # Lowered from 0.22 to 0.18 to catch the faint lines near the treasures
-    return dark_ratio > 0.18
+    # 0.22 is the magic number. It requires a solid dashed line.
+    # Smudges will only hit 1-3 dark pixels, which is usually < 0.10 ratio.
+    return dark_ratio > 0.22
 
 
 def build_graph(map_img, nodes):
@@ -126,16 +128,18 @@ def build_graph(map_img, nodes):
                 dx = abs(x2 - x1)
                 dy = y1 - y2
 
+                # 1. Strict distance limit (no skipping rows)
                 if dy > (row_height * 1.5): continue
 
+                # 2. Strict angle limit (no horizontal shots)
                 angle = math.degrees(math.atan2(dx, dy))
                 if angle > 60: continue
 
+                # 3. Check edge with the 0.22 threshold
                 if has_edge(map_img, (x1, y1), (x2, y2)):
                     G.add_edge(i, j)
 
     return G
-
 
 def process_screenshots(screenshot_list, drag_distance=360):
     cropped_maps = [get_map(img) for img in screenshot_list]
