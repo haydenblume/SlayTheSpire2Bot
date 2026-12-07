@@ -7,7 +7,6 @@ from readScreen import get_screen
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HAND_REGION = (0, 850, 1920, 230)
 
-
 def load_card_templates():
     folder = os.path.join(BASE_DIR, "silent_cards")
     templates = {}
@@ -21,34 +20,34 @@ def load_card_templates():
     return templates
 
 
-def read_hand_cards(image):
+def read_hand_cards(image): # Reads Card in hand left to right and is placed into an array in order
     x, y, w, h = HAND_REGION
-    hand_roi = image[y:y + h, x:x + w]
-    gray_hand = cv2.cvtColor(hand_roi, cv2.COLOR_BGR2GRAY)
+    hand = image[y:y + h, x:x + w]
+    gray_hand = cv2.cvtColor(hand, cv2.COLOR_BGR2GRAY) # Grayscale for ORB
 
-    templates = load_card_templates()
+    templates = load_card_templates() # Load images for cards
     cards = []
     if not templates: return cards
 
     orb = cv2.ORB_create(nfeatures=3000)
     bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
 
-    kp_hand, des_hand = orb.detectAndCompute(gray_hand, None)
-    if des_hand is None: return cards
+    kp_hand, desc_hand = orb.detectAndCompute(gray_hand, None) # Run ORB on grayscaled hand
+    if desc_hand is None: return cards
 
     debug_img = image.copy()
 
     for card_name, template in templates.items():
-        kp_tmpl, des_tmpl = orb.detectAndCompute(template, None)
-        if des_tmpl is None: continue
+        kp_tmpl, desc_tmpl = orb.detectAndCompute(template, None) # Get ORB for templated cards
+        if desc_tmpl is None: continue
 
-        matches = bf.match(des_tmpl, des_hand)
-        matches = sorted(matches, key=lambda x: x.distance)
+        matches = bf.match(desc_tmpl, desc_hand)
+        matches = sorted(matches, key=lambda x: x.distance) # Compare results
 
         good_matches = [m for m in matches if m.distance < 60]
         points = np.float32([kp_hand[m.trainIdx].pt for m in good_matches])
 
-        clusters = []
+        clusters = [] # Organize ORB points to the same card and prevent cards being detected twice
         for pt in points:
             found_cluster = False
             for cluster in clusters:
@@ -60,7 +59,6 @@ def read_hand_cards(image):
                 clusters.append([pt])
 
         for cluster in clusters:
-            # Lowered threshold to 40 to catch the squished edge cards
             if len(cluster) >= 40:
                 cluster_pts = np.array(cluster)
                 cx = x + int(np.mean(cluster_pts[:, 0]))
@@ -69,14 +67,10 @@ def read_hand_cards(image):
                 if cx > 1600:
                     continue
 
-                # --- GHOST FILTER ---
-                # If we already found a card within 110 pixels (X or Y), this is a ghost duplicate.
-                # 110 is big enough to catch the glow trails, but small enough to keep distinct cards.
-                is_ghost = False
+                is_duplicate = False
                 for c in cards:
                     if abs(cx - c['x']) < 110 and abs(cy - c['y']) < 110:
-                        is_ghost = True
-                        # If this new ghost is somehow a STRONGER match than the real card, update it
+                        is_duplicate = True
                         if len(cluster) > c['score']:
                             c['name'] = card_name
                             c['score'] = len(cluster)
@@ -84,7 +78,7 @@ def read_hand_cards(image):
                             c['y'] = cy
                         break
 
-                if not is_ghost:
+                if not is_duplicate:
                     cards.append({
                         "name": card_name,
                         "x": cx,
@@ -92,14 +86,13 @@ def read_hand_cards(image):
                         "score": len(cluster)
                     })
 
-    cards.sort(key=lambda c: c["x"])
+    cards.sort(key=lambda c: c["x"]) # Sort cards based on X coordinate so 0 is leftmost, etc.
 
     for i, card in enumerate(cards):
         cv2.circle(debug_img, (card['x'], card['y']), 15, (0, 255, 0), 3)
         cv2.putText(debug_img, f"{i + 1}: {card['name']}", (card['x'] - 50, card['y'] - 25),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
-    cv2.rectangle(debug_img, (x, y), (x + w, y + h), (255, 0, 0), 2)
     cv2.imwrite("debug_hand_scan.png", debug_img)
 
     return cards
