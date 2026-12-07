@@ -10,7 +10,6 @@ from readScreen import get_screen
 def run_visual_test(screenshots, drag_distance):
     print("\nProcessing images...")
 
-    # Pass the drag_distance to pathing
     final_map, graph, nodes = pathing.process_screenshots(screenshots, drag_distance)
 
     if final_map is None:
@@ -33,19 +32,15 @@ def run_visual_test(screenshots, drag_distance):
 
 
 def capture_map_screenshots(num_shots=6, drag_distance=360):
-    """
-    Automates taking screenshots while dragging to scroll up the map.
-    """
     screenshots = []
 
     print(f"Starting in 3 seconds... Please click on the Slay the Spire window!")
     time.sleep(3)
 
-    pyautogui.moveTo(960, 540)
-    time.sleep(0.5)
-
     for i in range(num_shots):
         print(f"Taking Screenshot {i + 1}/{num_shots}...")
+
+        # Only take the screenshot if we are actively looping
         screenshots.append(get_screen())
 
         if i < num_shots - 1:
@@ -53,19 +48,30 @@ def capture_map_screenshots(num_shots=6, drag_distance=360):
             start_y = 180
             end_y = min(start_y + drag_distance, 1050)
 
-            pyautogui.mouseDown(960, start_y)
+            # 1. Move to start position and drag down
+            pyautogui.moveTo(960, start_y, duration=0)
             time.sleep(0.1)
-            pyautogui.moveTo(960, end_y, duration=0.3)
+            pyautogui.mouseDown()
+            time.sleep(0.1)
+            pyautogui.moveTo(960, end_y, duration=0.4)  # Slightly slower drag for the game to register
+            time.sleep(0.1)
             pyautogui.mouseUp()
-            time.sleep(0.8)
+
+            # 2. THIS IS THE CRITICAL FIX
+            # Leave the mouse exactly where it is (at the bottom). Do NOT move it.
+            # Give the game a full second to process the mouseUp event and lock the map.
+            time.sleep(1.0)
+
+            # 3. Now, teleport the mouse back up for the next loop.
+            # Because the map is already locked, this teleport won't trigger a backwards drag.
+            pyautogui.moveTo(960, start_y, duration=0)
+            time.sleep(0.5)
 
     return screenshots
 
 
 if __name__ == "__main__":
-    # --- SETTINGS ---
     NUM_SCREENSHOTS = 6
-
     DRAG_DISTANCE = 360
 
     screenshots = capture_map_screenshots(NUM_SCREENSHOTS, DRAG_DISTANCE)

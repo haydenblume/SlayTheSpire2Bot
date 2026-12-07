@@ -37,7 +37,7 @@ def load_node_templates():
             if os.path.exists(path):
                 img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
                 if img is not None:
-                    # Apply 110 to Elite, 150 to everything else
+                    # Apply 110 to Elite/Treasure, 150 to everything else
                     thresh = 110 if name in ["elite_combat", "treasure"] else 150
                     _, binary_img = cv2.threshold(img, thresh, 255, cv2.THRESH_BINARY_INV)
                     templates[name] = binary_img
@@ -65,7 +65,6 @@ def find_nodes(map_img):
 
         _, binary_map = cv2.threshold(gray_map, thresh_val, 255, cv2.THRESH_BINARY_INV)
 
-        # EXPANDED SCALES: Catching the nodes when they pulse in size
         for scale in [0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15]:
             new_w = int(base_w * scale)
             new_h = int(base_h * scale)
@@ -75,15 +74,12 @@ def find_nodes(map_img):
             resized_tmpl = cv2.resize(tmpl, (new_w, new_h), interpolation=cv2.INTER_AREA)
             result = cv2.matchTemplate(binary_map, resized_tmpl, cv2.TM_CCOEFF_NORMED)
 
-            # 0.58 is the sweet spot
             locations = np.where(result >= 0.58)
 
             for pt in zip(*locations[::-1]):
                 cx = pt[0] + new_w // 2
                 cy = pt[1] + new_h // 2
 
-                # Non-Maximum Suppression (NMS) distance increased slightly to 35
-                # to prevent the same pulsing node from being added twice at different scales
                 if not any(abs(cx - n[0]) < 35 and abs(cy - n[1]) < 35 for n in nodes):
                     nodes.append((cx, cy, node_type))
 
@@ -93,21 +89,20 @@ def find_nodes(map_img):
 
 def has_edge(map_img, pt1, pt2):
     mask = np.zeros(map_img.shape[:2], dtype=np.uint8)
-    # 1-pixel width. This is crucial to prevent picking up adjacent parchment noise.
-    cv2.line(mask, pt1, pt2, 255, 1)
+    cv2.line(mask, pt1, pt2, 255, 2)
 
     line_pixels = map_img[mask == 255]
     if len(line_pixels) == 0: return False
 
     gray_pixels = cv2.cvtColor(line_pixels.reshape(-1, 1, 3), cv2.COLOR_BGR2GRAY).flatten()
 
-    # Count the dark dashes. Parchment is light, dashes are dark.
     dark_pixel_count = np.sum(gray_pixels < 120)
     dark_ratio = dark_pixel_count / len(gray_pixels)
 
-    # 0.22 is the magic number. It requires a solid dashed line.
-    # Smudges will only hit 1-3 dark pixels, which is usually < 0.10 ratio.
-    return dark_ratio > 0.22
+    map_height = map_img.shape[0]
+    if pt1[1] > map_height - 150 or pt2[1] > map_height - 150:
+        return False
+    return dark_ratio > 0.20
 
 
 def build_graph(map_img, nodes):
@@ -128,18 +123,16 @@ def build_graph(map_img, nodes):
                 dx = abs(x2 - x1)
                 dy = y1 - y2
 
-                # 1. Strict distance limit (no skipping rows)
                 if dy > (row_height * 1.5): continue
 
-                # 2. Strict angle limit (no horizontal shots)
                 angle = math.degrees(math.atan2(dx, dy))
                 if angle > 60: continue
 
-                # 3. Check edge with the 0.22 threshold
                 if has_edge(map_img, (x1, y1), (x2, y2)):
                     G.add_edge(i, j)
 
     return G
+
 
 def process_screenshots(screenshot_list, drag_distance=360):
     cropped_maps = [get_map(img) for img in screenshot_list]
